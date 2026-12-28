@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-const assetVersion = "20261228-1235";
+const assetVersion = "20261228-1247";
 const canvas = document.querySelector("#scene");
 const entryScreen = document.querySelector("#entry-screen");
 const enterButton = document.querySelector("#enter-button");
@@ -148,6 +148,9 @@ const warmWindowMatrices = [];
 const roofTrimMatrices = [];
 const facadeColumnMatrices = [];
 const rooftopEquipmentMatrices = [];
+const facadeBandMatrices = [];
+const balconyMatrices = [];
+const windowFrameMatrices = [];
 let buildingIndex = 0;
 
 for (let x = -180; x <= 180; x += 16) {
@@ -166,7 +169,11 @@ for (let x = -180; x <= 180; x += 16) {
     buildingInstances.setMatrixAt(buildingIndex, buildingTransform.matrix);
     buildingInstances.setColorAt(
       buildingIndex,
-      buildingMaterial.color.clone().offsetHSL(0, 0, (Math.random() - 0.5) * 0.12)
+      buildingMaterial.color.clone().offsetHSL(
+        (Math.random() - 0.5) * 0.025,
+        (Math.random() - 0.5) * 0.12,
+        (Math.random() - 0.5) * 0.2
+      )
     );
     buildingIndex += 1;
 
@@ -200,16 +207,50 @@ for (let x = -180; x <= 180; x += 16) {
       rooftopEquipmentMatrices.push(buildingTransform.matrix.clone());
     }
 
-    if (Math.random() > 0.16) {
-      const floors = Math.floor(height / 5);
-      for (let floor = 1; floor < floors; floor += 1) {
-        if (Math.random() > 0.3) {
-          buildingTransform.position.set(buildingX, floor * 5 - 12, z + depth / 2 + 0.02);
-          buildingTransform.scale.set(1.6, 1.1, 1);
+    const floors = Math.floor(height / 5);
+    for (let floor = 1; floor < floors; floor += 1) {
+      const floorY = floor * 5 - 12;
+      if (height > 18 && floor % 2 === 0) {
+        buildingTransform.position.set(buildingX, floorY - 2.25, z + depth / 2 + 0.12);
+        buildingTransform.scale.set(width * 0.94, 0.3, 0.24);
+        buildingTransform.updateMatrix();
+        facadeBandMatrices.push(buildingTransform.matrix.clone());
+      }
+
+      const windowCount = width > 10 ? 3 : 2;
+      for (let window = 0; window < windowCount; window += 1) {
+        const windowX = buildingX + (window - (windowCount - 1) / 2) * (width * 0.27);
+        buildingTransform.position.set(windowX, floorY, z + depth / 2 + 0.25);
+        buildingTransform.scale.set(1.25, 1.65, 1);
+        buildingTransform.updateMatrix();
+        const target = Math.random() > 0.68 ? warmWindowMatrices : litWindowMatrices;
+        if (Math.random() > 0.1) target.push(buildingTransform.matrix.clone());
+
+        buildingTransform.position.set(windowX, floorY, z + depth / 2 + 0.13);
+        buildingTransform.scale.set(1.55, 1.95, 0.18);
+        buildingTransform.updateMatrix();
+        windowFrameMatrices.push(buildingTransform.matrix.clone());
+
+        if (floor === 1 || Math.random() > 0.72) {
+          buildingTransform.position.set(windowX, floorY - 1.05, z + depth / 2 + 0.55);
+          buildingTransform.scale.set(1.8, 0.18, 1.05);
           buildingTransform.updateMatrix();
-          const target = Math.random() > 0.72 ? warmWindowMatrices : litWindowMatrices;
-          target.push(buildingTransform.matrix.clone());
+          balconyMatrices.push(buildingTransform.matrix.clone());
         }
+      }
+
+      if (Math.random() > 0.35) {
+        buildingTransform.position.set(
+          buildingX + width / 2 + 0.02,
+          floorY,
+          z + (Math.random() - 0.5) * depth * 0.45
+        );
+        buildingTransform.rotation.set(0, Math.PI / 2, 0);
+        buildingTransform.scale.set(1.1, 1.55, 1);
+        buildingTransform.updateMatrix();
+        const target = Math.random() > 0.7 ? warmWindowMatrices : litWindowMatrices;
+        if (Math.random() > 0.2) target.push(buildingTransform.matrix.clone());
+        buildingTransform.rotation.set(0, 0, 0);
       }
     }
   }
@@ -234,12 +275,12 @@ function addWindowInstances(material, matrices) {
 addWindowInstances(litMaterial, litWindowMatrices);
 addWindowInstances(warmWindowMaterial, warmWindowMatrices);
 
-function addBuildingDetails(matrices, material, geometry) {
+function addBuildingDetails(matrices, material, geometry, castShadow = false) {
   if (!matrices.length) return;
   const details = new THREE.InstancedMesh(geometry, material, matrices.length);
   matrices.forEach((matrix, index) => details.setMatrixAt(index, matrix));
   details.instanceMatrix.needsUpdate = true;
-  details.castShadow = renderer.shadowMap.enabled;
+  details.castShadow = renderer.shadowMap.enabled && castShadow;
   city.add(details);
 }
 
@@ -255,9 +296,17 @@ const rooftopMaterial = new THREE.MeshStandardMaterial({
   roughness: 0.82,
   metalness: 0.2
 });
-addBuildingDetails(roofTrimMatrices, masonryDetailMaterial, new THREE.BoxGeometry(1, 1, 1));
-addBuildingDetails(facadeColumnMatrices, masonryDetailMaterial, new THREE.BoxGeometry(1, 1, 1));
-addBuildingDetails(rooftopEquipmentMatrices, rooftopMaterial, new THREE.BoxGeometry(1, 1, 1));
+const balconyMaterial = new THREE.MeshStandardMaterial({
+  color: 0x202734,
+  roughness: 0.88,
+  metalness: 0.08
+});
+addBuildingDetails(roofTrimMatrices, masonryDetailMaterial, new THREE.BoxGeometry(1, 1, 1), true);
+addBuildingDetails(facadeColumnMatrices, masonryDetailMaterial, new THREE.BoxGeometry(1, 1, 1), true);
+addBuildingDetails(rooftopEquipmentMatrices, rooftopMaterial, new THREE.BoxGeometry(1, 1, 1), true);
+addBuildingDetails(facadeBandMatrices, masonryDetailMaterial, new THREE.BoxGeometry(1, 1, 1));
+addBuildingDetails(windowFrameMatrices, rooftopMaterial, new THREE.BoxGeometry(1, 1, 1));
+addBuildingDetails(balconyMatrices, balconyMaterial, new THREE.BoxGeometry(1, 1, 1));
 
 // Streets and bridges.
 for (let z = -145; z <= 145; z += 54) {
@@ -344,14 +393,52 @@ const fireSources = [{ x: 0, y: 29, z: -8, spread: 10 }, ...buildingFires.map((b
   spread: Math.min(building.width, building.depth) * 0.42
 }))];
 const flameMeshes = [];
-const outerFlameMaterial = new THREE.MeshBasicMaterial({
-  color: 0xff4a0b,
-  toneMapped: false
-});
-const innerFlameMaterial = new THREE.MeshBasicMaterial({
-  color: 0xffcf48,
-  toneMapped: false
-});
+function createFlameMaterial(coreColor, edgeColor, glow) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uCore: { value: new THREE.Color(coreColor) },
+      uEdge: { value: new THREE.Color(edgeColor) },
+      uGlow: { value: glow }
+    },
+    vertexShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        float rise = clamp(uv.y, 0.0, 1.0);
+        p.x += sin(uTime * 8.0 + position.y * 6.0) * 0.075 * rise * rise;
+        p.z += cos(uTime * 6.5 + position.y * 5.0) * 0.055 * rise * rise;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uCore;
+      uniform vec3 uEdge;
+      uniform float uGlow;
+      varying vec2 vUv;
+      void main() {
+        float turbulence = sin(vUv.x * 36.0 + sin(vUv.y * 14.0 + uTime * 4.0));
+        float height = clamp(vUv.y + turbulence * 0.035, 0.0, 1.0);
+        float body = 1.0 - smoothstep(0.78, 1.0, height);
+        float base = smoothstep(0.0, 0.12, height);
+        float flicker = 0.76 + 0.24 * sin(uTime * 12.0 + vUv.x * 28.0 + vUv.y * 17.0);
+        vec3 color = mix(uCore, uEdge, smoothstep(0.12, 0.96, height));
+        color += uCore * pow(1.0 - height, 3.0) * 0.7;
+        gl_FragColor = vec4(color * uGlow * flicker, body * base * flicker);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    toneMapped: false
+  });
+}
+const outerFlameMaterial = createFlameMaterial(0xff9a22, 0xff2404, 1.55);
+const innerFlameMaterial = createFlameMaterial(0xffffb0, 0xff870e, 2.1);
 const flameGeometry = new THREE.ConeGeometry(0.5, 1, 7);
 for (const building of buildingFires) {
   const fireCountOnBuilding = 2 + Math.floor(Math.random() * 2);
@@ -365,14 +452,24 @@ for (const building of buildingFires) {
     outer.scale.set(radius * 2, height, radius * 2);
     outer.renderOrder = 5;
     city.add(outer);
-    flameMeshes.push({ mesh: outer, phase: Math.random() * Math.PI * 2, base: outer.scale.clone() });
+    flameMeshes.push({
+      mesh: outer,
+      phase: Math.random() * Math.PI * 2,
+      base: outer.scale.clone(),
+      baseX: outer.position.x
+    });
 
     const inner = new THREE.Mesh(flameGeometry, innerFlameMaterial);
     inner.position.set(x, building.top + height * 0.29, z + 0.32);
     inner.scale.set(radius * 0.72, height * 0.56, radius * 0.72);
     inner.renderOrder = 6;
     city.add(inner);
-    flameMeshes.push({ mesh: inner, phase: Math.random() * Math.PI * 2, base: inner.scale.clone() });
+    flameMeshes.push({
+      mesh: inner,
+      phase: Math.random() * Math.PI * 2,
+      base: inner.scale.clone(),
+      baseX: inner.position.x
+    });
   }
 }
 
@@ -436,20 +533,23 @@ city.add(embers);
 
 const smokeCount = window.innerWidth < 700 ? 160 : 280;
 const smokePositions = new Float32Array(smokeCount * 3);
+const smokeHomes = [];
 for (let i = 0; i < smokeCount; i += 1) {
-  smokePositions[i * 3] = (Math.random() - 0.5) * 28;
-  smokePositions[i * 3 + 1] = 60 + Math.random() * 85;
-  smokePositions[i * 3 + 2] = -8 + (Math.random() - 0.5) * 28;
+  const source = fireSources[Math.floor(Math.random() * fireSources.length)];
+  smokeHomes.push(source);
+  smokePositions[i * 3] = source.x + (Math.random() - 0.5) * source.spread;
+  smokePositions[i * 3 + 1] = source.y + Math.random() * 38;
+  smokePositions[i * 3 + 2] = source.z + (Math.random() - 0.5) * source.spread;
 }
 const smokeGeometry = new THREE.BufferGeometry();
 smokeGeometry.setAttribute("position", new THREE.BufferAttribute(smokePositions, 3));
 const smoke = new THREE.Points(
   smokeGeometry,
   new THREE.PointsMaterial({
-    color: 0x252933,
-    size: 5.8,
+    color: 0x42454b,
+    size: 6.4,
     transparent: true,
-    opacity: 0.25,
+    opacity: 0.3,
     depthWrite: false
   })
 );
@@ -518,22 +618,35 @@ let audioContext = null;
 let musicAudio = null;
 let musicGain = null;
 let ambientGain = null;
-let shotSounds = [];
-let explosionSound = null;
+let soundEffectsGain = null;
+let shotBuffers = [];
+let shotBufferGains = [];
+let explosionBuffer = null;
+let soundEffectsLoading = null;
 let masterMuted = false;
 let sceneStartedAt = 0;
 let cameraRevealStarted = false;
 let cameraRevealStart = 0;
 let titleShown = false;
 let nextLightning = 12;
-let nextGunshot = 10;
-let nextExplosion = 16;
+let nextGunshot = 4;
+let nextExplosion = 9;
+let nextArtillery = 13;
 
 function createAmbientSound() {
   audioContext = new (window.AudioContext || window.webkitAudioContext)();
   ambientGain = audioContext.createGain();
-  ambientGain.gain.value = 0.35;
+  ambientGain.gain.value = Number(ambientVolume.value) / 100;
   ambientGain.connect(audioContext.destination);
+  soundEffectsGain = audioContext.createGain();
+  const effectsCompressor = audioContext.createDynamicsCompressor();
+  effectsCompressor.threshold.value = -20;
+  effectsCompressor.knee.value = 12;
+  effectsCompressor.ratio.value = 8;
+  effectsCompressor.attack.value = 0.004;
+  effectsCompressor.release.value = 0.24;
+  soundEffectsGain.connect(effectsCompressor);
+  effectsCompressor.connect(ambientGain);
 
   // Soft rain noise through a low-pass filter.
   const noiseBuffer = audioContext.createBuffer(
@@ -555,23 +668,6 @@ function createAmbientSound() {
   rainFilter.connect(ambientGain);
   rainSource.start();
 
-  function loadSoundEffect(file, level) {
-    const audio = new Audio(`./${file}?v=${assetVersion}`);
-    audio.preload = "auto";
-    const source = audioContext.createMediaElementSource(audio);
-    const gain = audioContext.createGain();
-    gain.gain.value = level;
-    source.connect(gain);
-    gain.connect(ambientGain);
-    return audio;
-  }
-
-  shotSounds = [
-    loadSoundEffect("distant-shot-1.mp3", 0.32),
-    loadSoundEffect("distant-shot-2.mp3", 0.36)
-  ];
-  explosionSound = loadSoundEffect("distant-explosion.mp3", 0.5);
-
   musicAudio = new Audio(`./musique.mp3?v=${assetVersion}`);
   musicAudio.loop = true;
   musicAudio.preload = "auto";
@@ -582,10 +678,49 @@ function createAmbientSound() {
   musicGain.connect(audioContext.destination);
 }
 
+function preloadSoundEffects() {
+  if (soundEffectsLoading) return soundEffectsLoading;
+  soundEffectsLoading = Promise.all(
+    ["distant-shot-1.mp3", "distant-shot-2.mp3", "distant-explosion.mp3"].map(async (file) => {
+      try {
+        const response = await fetch(`./${file}?v=${assetVersion}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return await audioContext.decodeAudioData(await response.arrayBuffer());
+      } catch (error) {
+        console.error(`Could not load sound effect ${file}:`, error);
+        return null;
+      }
+    })
+  ).then(([shotOne, shotTwo, explosion]) => {
+    shotBuffers = [shotOne, shotTwo].filter(Boolean);
+    shotBufferGains = shotBuffers.map((buffer) => {
+      let peak = 0;
+      let sumSquares = 0;
+      let sampleCount = 0;
+      for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+        const samples = buffer.getChannelData(channel);
+        for (let i = 0; i < samples.length; i += 1) {
+          const sample = Math.abs(samples[i]);
+          peak = Math.max(peak, sample);
+          sumSquares += sample * sample;
+          sampleCount += 1;
+        }
+      }
+      const rms = Math.sqrt(sumSquares / sampleCount);
+      return peak > 0 && rms > 0 ? Math.min(24, 0.11 / rms, 3 / peak) : 1;
+    });
+    explosionBuffer = explosion;
+  });
+  return soundEffectsLoading;
+}
+
 async function startExperience() {
   if (!audioContext) createAmbientSound();
   await audioContext.resume();
-  musicAudio.play().catch(() => {});
+  preloadSoundEffects();
+  musicAudio.play().catch((error) => {
+    console.error("Could not start the background music:", error);
+  });
   musicGain.gain.cancelScheduledValues(audioContext.currentTime);
   musicGain.gain.setValueAtTime(0, audioContext.currentTime);
   musicGain.gain.linearRampToValueAtTime(
@@ -593,8 +728,9 @@ async function startExperience() {
     audioContext.currentTime + 3.5
   );
   sceneStartedAt = performance.now();
-  nextGunshot = 8 + Math.random() * 5;
-  nextExplosion = 13 + Math.random() * 8;
+  nextGunshot = 3 + Math.random() * 2;
+  nextExplosion = 7 + Math.random() * 3;
+  nextArtillery = 11 + Math.random() * 3;
   entryScreen.classList.add("hidden");
   interfaceElement.classList.add("visible");
 }
@@ -622,34 +758,164 @@ function thunder() {
   gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
   source.connect(filter);
   filter.connect(gain);
-  gain.connect(ambientGain);
+  gain.connect(soundEffectsGain);
   source.start();
 }
 
-function playSound(audio) {
-  if (!audio || !audioContext || audioContext.state !== "running") return;
-  audio.currentTime = 0;
-  audio.play().catch((error) => {
-    console.error("Could not play a local ambience sound:", error);
-  });
+function playSoundBuffer(buffer, level = 1) {
+  if (!buffer || !audioContext || audioContext.state !== "running") return false;
+  const source = audioContext.createBufferSource();
+  const gain = audioContext.createGain();
+  source.buffer = buffer;
+  gain.gain.value = level;
+  source.connect(gain);
+  gain.connect(soundEffectsGain);
+  source.start();
+  return true;
+}
+
+function playSyntheticImpact(isExplosion) {
+  if (!audioContext || audioContext.state !== "running") return;
+  const duration = isExplosion ? 2.2 : 0.38;
+  const buffer = audioContext.createBuffer(
+    1,
+    Math.ceil(audioContext.sampleRate * duration),
+    audioContext.sampleRate
+  );
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i += 1) {
+    samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length) ** (isExplosion ? 1.6 : 3);
+  }
+  const noise = audioContext.createBufferSource();
+  noise.buffer = buffer;
+  const filter = audioContext.createBiquadFilter();
+  filter.type = isExplosion ? "lowpass" : "bandpass";
+  filter.frequency.setValueAtTime(isExplosion ? 220 : 1050, audioContext.currentTime);
+  if (!isExplosion) {
+    filter.frequency.exponentialRampToValueAtTime(380, audioContext.currentTime + duration);
+  }
+  const noiseGain = audioContext.createGain();
+  noiseGain.gain.setValueAtTime(isExplosion ? 0.95 : 0.62, audioContext.currentTime);
+  noiseGain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+  noise.connect(filter);
+  filter.connect(noiseGain);
+  noiseGain.connect(soundEffectsGain);
+  noise.start();
+
+  if (isExplosion) {
+    const thump = audioContext.createOscillator();
+    const thumpGain = audioContext.createGain();
+    thump.type = "sine";
+    thump.frequency.setValueAtTime(74, audioContext.currentTime);
+    thump.frequency.exponentialRampToValueAtTime(28, audioContext.currentTime + 1.2);
+    thumpGain.gain.setValueAtTime(0.8, audioContext.currentTime);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 1.2);
+    thump.connect(thumpGain);
+    thumpGain.connect(soundEffectsGain);
+    thump.start();
+    thump.stop(audioContext.currentTime + 1.25);
+  }
+}
+
+function playArtilleryWhistle() {
+  if (!audioContext || audioContext.state !== "running") return;
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(1150, audioContext.currentTime);
+  oscillator.frequency.exponentialRampToValueAtTime(460, audioContext.currentTime + 2.4);
+  gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+  gain.gain.linearRampToValueAtTime(0.18, audioContext.currentTime + 0.22);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 2.4);
+  oscillator.connect(gain);
+  gain.connect(soundEffectsGain);
+  oscillator.start();
+  oscillator.stop(audioContext.currentTime + 2.45);
 }
 
 function distantShot() {
-  const sound = shotSounds[Math.floor(Math.random() * shotSounds.length)];
-  playSound(sound);
+  const index = Math.floor(Math.random() * shotBuffers.length);
+  const buffer = shotBuffers[index];
+  if (!playSoundBuffer(buffer, shotBufferGains[index] || 1)) playSyntheticImpact(false);
 }
 
-function distantExplosion() {
+function distantExplosion(position = null) {
   if (!buildingRecords.length) return;
-  const building = buildingRecords[Math.floor(Math.random() * buildingRecords.length)];
-  const position = new THREE.Vector3(
-    building.x + (Math.random() - 0.5) * building.width * 0.65,
-    Math.max(-8, building.top - 2),
-    city.position.z + building.z + (Math.random() - 0.5) * building.depth * 0.6
-  );
-  playSound(explosionSound);
+  if (!position) {
+    const building = buildingRecords[Math.floor(Math.random() * buildingRecords.length)];
+    position = new THREE.Vector3(
+      building.x + (Math.random() - 0.5) * building.width * 0.65,
+      Math.max(-8, building.top - 2),
+      city.position.z + building.z + (Math.random() - 0.5) * building.depth * 0.6
+    );
+  }
+  if (!playSoundBuffer(explosionBuffer, 1.5)) playSyntheticImpact(true);
   createSmokePuff(position);
   createExplosionBurst(position);
+}
+
+const artilleryShells = [];
+function launchArtilleryShell() {
+  const targetBuilding = buildingRecords[Math.floor(Math.random() * buildingRecords.length)];
+  const target = new THREE.Vector3(
+    targetBuilding.x,
+    Math.max(-8, targetBuilding.top - 1),
+    city.position.z + targetBuilding.z
+  );
+  const start = new THREE.Vector3(
+    target.x + (Math.random() - 0.5) * 260,
+    104 + Math.random() * 26,
+    142 + Math.random() * 36
+  );
+  const shell = new THREE.Group();
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(0.8, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffc15b, toneMapped: false })
+  );
+  const glow = new THREE.Mesh(
+    new THREE.SphereGeometry(2.4, 8, 6),
+    new THREE.MeshBasicMaterial({
+      color: 0xff571c,
+      transparent: true,
+      opacity: 0.62,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false
+    })
+  );
+  const light = new THREE.PointLight(0xff6a28, 16, 54, 2);
+  shell.add(core, glow, light);
+  shell.position.copy(start);
+
+  const trailPositions = new Float32Array(14 * 3);
+  for (let i = 0; i < 14; i += 1) {
+    trailPositions[i * 3] = start.x;
+    trailPositions[i * 3 + 1] = start.y;
+    trailPositions[i * 3 + 2] = start.z;
+  }
+  const trailGeometry = new THREE.BufferGeometry();
+  trailGeometry.setAttribute("position", new THREE.BufferAttribute(trailPositions, 3));
+  const trail = new THREE.Line(
+    trailGeometry,
+    new THREE.LineBasicMaterial({
+      color: 0xff8a3c,
+      transparent: true,
+      opacity: 0.8,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+  );
+  scene.add(shell, trail);
+  artilleryShells.push({
+    shell,
+    trail,
+    start,
+    target,
+    age: 0,
+    duration: 3.1 + Math.random() * 0.8
+  });
+  distantShot();
+  playArtilleryWhistle();
 }
 
 const smokePuffs = [];
@@ -846,12 +1112,14 @@ function updateParticles(elapsed) {
 
   const smokePositionsArray = smokeGeometry.attributes.position.array;
   for (let i = 0; i < smokeCount; i += 1) {
+    const source = smokeHomes[i];
     smokePositionsArray[i * 3] += Math.sin(elapsed * 0.22 + i) * 0.012;
-    smokePositionsArray[i * 3 + 1] += 0.025 + (i % 4) * 0.006;
-    if (smokePositionsArray[i * 3 + 1] > 165) {
-      smokePositionsArray[i * 3] = (Math.random() - 0.5) * 28;
-      smokePositionsArray[i * 3 + 1] = 57;
-      smokePositionsArray[i * 3 + 2] = -8 + (Math.random() - 0.5) * 28;
+    smokePositionsArray[i * 3 + 1] += 0.016 + (i % 4) * 0.004;
+    smokePositionsArray[i * 3 + 2] += Math.cos(elapsed * 0.17 + i) * 0.009;
+    if (smokePositionsArray[i * 3 + 1] > source.y + 46) {
+      smokePositionsArray[i * 3] = source.x + (Math.random() - 0.5) * source.spread;
+      smokePositionsArray[i * 3 + 1] = source.y + Math.random() * 5;
+      smokePositionsArray[i * 3 + 2] = source.z + (Math.random() - 0.5) * source.spread;
     }
   }
   smokeGeometry.attributes.position.needsUpdate = true;
@@ -859,9 +1127,16 @@ function updateParticles(elapsed) {
   fireLight.intensity = 110 + Math.sin(elapsed * 9.2) * 18 + Math.sin(elapsed * 17.1) * 11;
   fire.material.opacity = 0.72 + Math.sin(elapsed * 4.1) * 0.12;
   for (const flame of flameMeshes) {
-    const flicker = 0.9 + Math.sin(elapsed * 12 + flame.phase) * 0.12;
-    flame.mesh.scale.set(flame.base.x, flame.base.y * flicker, flame.base.z);
+    const flicker = 0.82 + Math.sin(elapsed * 13 + flame.phase) * 0.18;
+    flame.mesh.scale.set(
+      flame.base.x * (0.9 + Math.sin(elapsed * 8 + flame.phase) * 0.08),
+      flame.base.y * flicker,
+      flame.base.z * (0.9 + Math.cos(elapsed * 9 + flame.phase) * 0.08)
+    );
+    flame.mesh.position.x = flame.baseX + Math.sin(elapsed * 4 + flame.phase) * 0.24;
   }
+  outerFlameMaterial.uniforms.uTime.value = elapsed;
+  innerFlameMaterial.uniforms.uTime.value = elapsed;
   for (const source of buildingFireLights) {
     source.light.intensity = 18 + Math.sin(elapsed * 8 + source.phase) * 5;
   }
@@ -906,6 +1181,37 @@ function updateTransientEffects(delta) {
   lightningLight.intensity = activeLightning.length
     ? 360 * Math.max(0, activeLightning[0].remaining / 0.42)
     : 0;
+
+  for (let i = artilleryShells.length - 1; i >= 0; i -= 1) {
+    const shell = artilleryShells[i];
+    shell.age += delta;
+    const progress = Math.min(shell.age / shell.duration, 1);
+    shell.shell.position.lerpVectors(shell.start, shell.target, progress);
+    shell.shell.position.y += Math.sin(progress * Math.PI) * 54;
+    const positions = shell.trail.geometry.attributes.position.array;
+    for (let point = 13; point > 0; point -= 1) {
+      positions[point * 3] = positions[(point - 1) * 3];
+      positions[point * 3 + 1] = positions[(point - 1) * 3 + 1];
+      positions[point * 3 + 2] = positions[(point - 1) * 3 + 2];
+    }
+    positions[0] = shell.shell.position.x;
+    positions[1] = shell.shell.position.y;
+    positions[2] = shell.shell.position.z;
+    shell.trail.geometry.attributes.position.needsUpdate = true;
+    if (progress >= 1) {
+      scene.remove(shell.shell, shell.trail);
+      shell.shell.traverse((object) => {
+        if (object.isMesh) {
+          object.geometry.dispose();
+          object.material.dispose();
+        }
+      });
+      shell.trail.geometry.dispose();
+      shell.trail.material.dispose();
+      artilleryShells.splice(i, 1);
+      distantExplosion(shell.target.clone());
+    }
+  }
 
   for (let i = explosionBursts.length - 1; i >= 0; i -= 1) {
     const burst = explosionBursts[i];
@@ -1049,12 +1355,17 @@ function animate() {
 
     if (sceneTime > nextGunshot) {
       distantShot();
-      nextGunshot = sceneTime + 7 + Math.random() * 12;
+      nextGunshot = sceneTime + 6 + Math.random() * 10;
     }
 
     if (sceneTime > nextExplosion) {
       distantExplosion();
-      nextExplosion = sceneTime + 12 + Math.random() * 20;
+      nextExplosion = sceneTime + 9 + Math.random() * 17;
+    }
+
+    if (sceneTime > nextArtillery) {
+      launchArtilleryShell();
+      nextArtillery = sceneTime + 13 + Math.random() * 13;
     }
   }
 
