@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-const assetVersion = "20261228-1247";
+const assetVersion = "20261228-1301";
 const canvas = document.querySelector("#scene");
 const entryScreen = document.querySelector("#entry-screen");
 const enterButton = document.querySelector("#enter-button");
@@ -619,6 +619,8 @@ let musicAudio = null;
 let musicGain = null;
 let ambientGain = null;
 let soundEffectsGain = null;
+let reverbSend = null;
+let echoSend = null;
 let shotBuffers = [];
 let shotBufferGains = [];
 let explosionBuffer = null;
@@ -647,6 +649,44 @@ function createAmbientSound() {
   effectsCompressor.release.value = 0.24;
   soundEffectsGain.connect(effectsCompressor);
   effectsCompressor.connect(ambientGain);
+
+  const reverb = audioContext.createConvolver();
+  const reverbLength = Math.floor(audioContext.sampleRate * 2.8);
+  const reverbImpulse = audioContext.createBuffer(2, reverbLength, audioContext.sampleRate);
+  for (let channel = 0; channel < reverbImpulse.numberOfChannels; channel += 1) {
+    const impulseSamples = reverbImpulse.getChannelData(channel);
+    for (let i = 0; i < impulseSamples.length; i += 1) {
+      const decay = 1 - i / impulseSamples.length;
+      impulseSamples[i] = (Math.random() * 2 - 1) * Math.pow(decay, 3.2) * 0.015;
+    }
+  }
+  reverb.buffer = reverbImpulse;
+  reverb.normalize = false;
+  reverbSend = audioContext.createGain();
+  reverbSend.gain.value = 0.22;
+  const reverbReturn = audioContext.createGain();
+  reverbReturn.gain.value = 0.27;
+  reverbSend.connect(reverb);
+  reverb.connect(reverbReturn);
+  reverbReturn.connect(soundEffectsGain);
+
+  const echoDelay = audioContext.createDelay(1);
+  echoDelay.delayTime.value = 0.31;
+  const echoFeedback = audioContext.createGain();
+  echoFeedback.gain.value = 0.32;
+  const echoFilter = audioContext.createBiquadFilter();
+  echoFilter.type = "lowpass";
+  echoFilter.frequency.value = 1900;
+  echoSend = audioContext.createGain();
+  echoSend.gain.value = 0.22;
+  const echoReturn = audioContext.createGain();
+  echoReturn.gain.value = 0.45;
+  echoSend.connect(echoDelay);
+  echoDelay.connect(echoFilter);
+  echoFilter.connect(echoReturn);
+  echoReturn.connect(soundEffectsGain);
+  echoDelay.connect(echoFeedback);
+  echoFeedback.connect(echoDelay);
 
   // Soft rain noise through a low-pass filter.
   const noiseBuffer = audioContext.createBuffer(
@@ -678,6 +718,31 @@ function createAmbientSound() {
   musicGain.connect(audioContext.destination);
 }
 
+function connectSoundEffect(node) {
+  node.connect(soundEffectsGain);
+  node.connect(reverbSend);
+  node.connect(echoSend);
+}
+
+function smoothSoundTail(buffer) {
+  const fadeFrames = Math.min(Math.floor(buffer.sampleRate * 0.09), buffer.length);
+  const smoothed = audioContext.createBuffer(
+    buffer.numberOfChannels,
+    buffer.length,
+    buffer.sampleRate
+  );
+  for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+    const input = buffer.getChannelData(channel);
+    const output = smoothed.getChannelData(channel);
+    output.set(input);
+    for (let i = 0; i < fadeFrames; i += 1) {
+      const index = buffer.length - fadeFrames + i;
+      output[index] *= 1 - (i + 1) / fadeFrames;
+    }
+  }
+  return smoothed;
+}
+
 function preloadSoundEffects() {
   if (soundEffectsLoading) return soundEffectsLoading;
   soundEffectsLoading = Promise.all(
@@ -685,7 +750,7 @@ function preloadSoundEffects() {
       try {
         const response = await fetch(`./${file}?v=${assetVersion}`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return await audioContext.decodeAudioData(await response.arrayBuffer());
+        return smoothSoundTail(await audioContext.decodeAudioData(await response.arrayBuffer()));
       } catch (error) {
         console.error(`Could not load sound effect ${file}:`, error);
         return null;
@@ -758,7 +823,7 @@ function thunder() {
   gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
   source.connect(filter);
   filter.connect(gain);
-  gain.connect(soundEffectsGain);
+  connectSoundEffect(gain);
   source.start();
 }
 
@@ -769,7 +834,7 @@ function playSoundBuffer(buffer, level = 1) {
   source.buffer = buffer;
   gain.gain.value = level;
   source.connect(gain);
-  gain.connect(soundEffectsGain);
+  connectSoundEffect(gain);
   source.start();
   return true;
 }
@@ -799,7 +864,7 @@ function playSyntheticImpact(isExplosion) {
   noiseGain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
   noise.connect(filter);
   filter.connect(noiseGain);
-  noiseGain.connect(soundEffectsGain);
+  connectSoundEffect(noiseGain);
   noise.start();
 
   if (isExplosion) {
@@ -811,7 +876,7 @@ function playSyntheticImpact(isExplosion) {
     thumpGain.gain.setValueAtTime(0.8, audioContext.currentTime);
     thumpGain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 1.2);
     thump.connect(thumpGain);
-    thumpGain.connect(soundEffectsGain);
+    connectSoundEffect(thumpGain);
     thump.start();
     thump.stop(audioContext.currentTime + 1.25);
   }
@@ -828,7 +893,7 @@ function playArtilleryWhistle() {
   gain.gain.linearRampToValueAtTime(0.18, audioContext.currentTime + 0.22);
   gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 2.4);
   oscillator.connect(gain);
-  gain.connect(soundEffectsGain);
+  connectSoundEffect(gain);
   oscillator.start();
   oscillator.stop(audioContext.currentTime + 2.45);
 }
