@@ -422,7 +422,7 @@ function createAmbientSound() {
   rainFilter.connect(ambientGain);
   rainSource.start();
 
-  musicAudio = new Audio("./musique.mp3?v=20261228-0212");
+  musicAudio = new Audio("./musique.mp3?v=20261228-0216");
   musicAudio.loop = true;
   musicAudio.preload = "auto";
   const musicSource = audioContext.createMediaElementSource(musicAudio);
