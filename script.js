@@ -38,9 +38,9 @@ const camera = new THREE.PerspectiveCamera(
   1400
 );
 const cameraInitialPosition = new THREE.Vector3(0, 42, 115);
-const cameraInitialTarget = new THREE.Vector3(0, 145, -190);
+const cameraInitialTarget = new THREE.Vector3(0, 68, -290);
 const cameraRevealPosition = new THREE.Vector3(0, 51, 115);
-const cameraRevealTarget = new THREE.Vector3(0, -15, -320);
+const cameraRevealTarget = new THREE.Vector3(0, 2, -340);
 camera.position.copy(cameraInitialPosition);
 camera.lookAt(cameraInitialTarget);
 
@@ -55,7 +55,7 @@ scene.add(moonLight);
 
 // Rocky ridge and foreground silhouettes.
 const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(1000, 1000, 1, 1),
+  new THREE.PlaneGeometry(360, 140, 1, 1),
   new THREE.MeshStandardMaterial({
     color: 0x10151a,
     roughness: 1,
@@ -63,9 +63,22 @@ const ground = new THREE.Mesh(
   })
 );
 ground.rotation.x = -Math.PI / 2;
-ground.position.set(0, -5, -260);
+ground.position.set(0, -5, 155);
 ground.receiveShadow = true;
 scene.add(ground);
+
+const valleyFloor = new THREE.Mesh(
+  new THREE.PlaneGeometry(560, 410),
+  new THREE.MeshStandardMaterial({
+    color: 0x151a22,
+    roughness: 1,
+    metalness: 0
+  })
+);
+valleyFloor.rotation.x = -Math.PI / 2;
+valleyFloor.position.set(0, -15, -330);
+valleyFloor.receiveShadow = true;
+scene.add(valleyFloor);
 
 const rockMaterial = new THREE.MeshStandardMaterial({
   color: 0x17191c,
@@ -113,8 +126,8 @@ const buildingMaterial = new THREE.MeshStandardMaterial({
   roughness: 0.82,
   metalness: 0.12
 });
-const litMaterial = new THREE.MeshBasicMaterial({ color: 0x607da0 });
-const warmWindowMaterial = new THREE.MeshBasicMaterial({ color: 0xb58b50 });
+const litMaterial = new THREE.MeshBasicMaterial({ color: 0x89baff });
+const warmWindowMaterial = new THREE.MeshBasicMaterial({ color: 0xffc36a });
 const streetMaterials = [0x202833, 0x252d38, 0x1a202a];
 
 for (let x = -180; x <= 180; x += 16) {
@@ -129,22 +142,22 @@ for (let x = -180; x <= 180; x += 16) {
       buildingMaterial.clone()
     );
     building.material.color.offsetHSL(0, 0, (Math.random() - 0.5) * 0.025);
-    building.position.set(x + (Math.random() - 0.5) * 3, height / 2 - 5, z);
+    building.position.set(x + (Math.random() - 0.5) * 3, height / 2 - 14, z);
     building.castShadow = renderer.shadowMap.enabled;
     building.receiveShadow = true;
     city.add(building);
 
-    if (Math.random() > 0.38) {
+    if (Math.random() > 0.16) {
       const floors = Math.floor(height / 5);
       for (let floor = 1; floor < floors; floor += 1) {
-        if (Math.random() > 0.55) {
+        if (Math.random() > 0.3) {
           const windowMesh = new THREE.Mesh(
-            new THREE.PlaneGeometry(1.25, 0.8),
+            new THREE.PlaneGeometry(1.6, 1.1),
             Math.random() > 0.72 ? warmWindowMaterial : litMaterial
           );
           windowMesh.position.set(
             building.position.x,
-            floor * 5 - 3,
+            floor * 5 - 12,
             building.position.z + depth / 2 + 0.02
           );
           city.add(windowMesh);
@@ -164,7 +177,7 @@ for (let z = -145; z <= 145; z += 54) {
     })
   );
   road.rotation.x = -Math.PI / 2;
-  road.position.set(0, -4.8, z);
+  road.position.set(0, -13.8, z);
   city.add(road);
 }
 
@@ -174,7 +187,7 @@ for (let x = -145; x <= 145; x += 72) {
     new THREE.MeshStandardMaterial({ color: 0x202733, roughness: 0.9 })
   );
   road.rotation.x = -Math.PI / 2;
-  road.position.set(x, -4.7, 0);
+  road.position.set(x, -13.7, 0);
   city.add(road);
 }
 
@@ -190,7 +203,7 @@ scene.add(city);
 
 // Burning tower at the city center.
 const tower = new THREE.Group();
-tower.position.set(0, 0, -8);
+tower.position.set(0, -9, -8);
 const towerCore = new THREE.Mesh(
   new THREE.BoxGeometry(19, 78, 19),
   new THREE.MeshStandardMaterial({ color: 0x242731, roughness: 0.65, metalness: 0.22 })
@@ -219,7 +232,7 @@ for (let i = 0; i < 5; i += 1) {
 city.add(tower);
 
 const fireLight = new THREE.PointLight(0xff6a25, 70, 230, 2);
-fireLight.position.set(0, 45, -8);
+fireLight.position.set(0, 36, -8);
 city.add(fireLight);
 
 const fireCount = window.innerWidth < 700 ? 260 : 420;
@@ -409,7 +422,7 @@ function createAmbientSound() {
   rainFilter.connect(ambientGain);
   rainSource.start();
 
-  musicAudio = new Audio("./musique.mp3?v=20261228-0208");
+  musicAudio = new Audio("./musique.mp3?v=20261228-0212");
   musicAudio.loop = true;
   musicAudio.preload = "auto";
   const musicSource = audioContext.createMediaElementSource(musicAudio);
