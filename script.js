@@ -29,7 +29,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x050813);
-scene.fog = new THREE.FogExp2(0x09111f, 0.0022);
+scene.fog = new THREE.FogExp2(0x09111f, 0.0015);
 
 const camera = new THREE.PerspectiveCamera(
   46,
@@ -38,9 +38,9 @@ const camera = new THREE.PerspectiveCamera(
   1400
 );
 const cameraInitialPosition = new THREE.Vector3(0, 42, 115);
-const cameraInitialTarget = new THREE.Vector3(0, 68, -290);
+const cameraInitialTarget = new THREE.Vector3(0, 32, -310);
 const cameraRevealPosition = new THREE.Vector3(0, 51, 115);
-const cameraRevealTarget = new THREE.Vector3(0, 2, -340);
+const cameraRevealTarget = new THREE.Vector3(0, 10, -340);
 camera.position.copy(cameraInitialPosition);
 camera.lookAt(cameraInitialTarget);
 
@@ -422,7 +422,7 @@ function createAmbientSound() {
   rainFilter.connect(ambientGain);
   rainSource.start();
 
-  musicAudio = new Audio("./musique.mp3?v=20261228-0216");
+  musicAudio = new Audio("./musique.mp3?v=20261228-0220");
   musicAudio.loop = true;
   musicAudio.preload = "auto";
   const musicSource = audioContext.createMediaElementSource(musicAudio);
@@ -519,7 +519,7 @@ function shellWhistle() {
   oscillator.frequency.setValueAtTime(780, audioContext.currentTime);
   oscillator.frequency.exponentialRampToValueAtTime(145, audioContext.currentTime + 1.7);
   gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.12, audioContext.currentTime + 0.25);
+  gain.gain.exponentialRampToValueAtTime(0.24, audioContext.currentTime + 0.25);
   gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 1.7);
   oscillator.connect(gain);
   gain.connect(ambientGain);
