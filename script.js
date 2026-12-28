@@ -13,7 +13,6 @@ const ambientVolume = document.querySelector("#ambient-volume");
 const musicOutput = document.querySelector("#music-output");
 const ambientOutput = document.querySelector("#ambient-output");
 const muteButton = document.querySelector("#mute-button");
-const flashElement = document.querySelector("#flash");
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -410,7 +409,7 @@ function createAmbientSound() {
   rainFilter.connect(ambientGain);
   rainSource.start();
 
-  musicAudio = new Audio("./musique.mp3");
+  musicAudio = new Audio("./musique.mp3?v=20261228-0208");
   musicAudio.loop = true;
   musicAudio.preload = "auto";
   const musicSource = audioContext.createMediaElementSource(musicAudio);
@@ -624,19 +623,11 @@ function createExplosionBurst(position) {
   explosionBursts.push({ particles, velocities, flashSphere, light, age: 0 });
 }
 
-function triggerFlash(strength = 1) {
-  flashElement.classList.remove("active");
-  void flashElement.offsetWidth;
-  flashElement.style.opacity = String(Math.min(strength, 0.32));
-  flashElement.classList.add("active");
-}
-
 function createLightning() {
   const x = (Math.random() - 0.5) * 300;
   const z = -210 - Math.random() * 170;
-  const vertices = [];
   let previous = new THREE.Vector3(x, 170, z);
-  const points = [previous.clone()];
+  const mainBolt = [previous.clone()];
 
   for (let i = 0; i < 9; i += 1) {
     const next = new THREE.Vector3(
@@ -644,37 +635,60 @@ function createLightning() {
       previous.y - 13 - Math.random() * 8,
       previous.z + (Math.random() - 0.5) * 16
     );
-    vertices.push(previous.x, previous.y, previous.z, next.x, next.y, next.z);
     previous = next;
-    points.push(next.clone());
+    mainBolt.push(next.clone());
   }
 
+  const paths = [mainBolt];
   for (let branch = 2; branch < 8; branch += 2) {
-    const start = points[branch];
-    const end = start.clone().add(new THREE.Vector3(
-      (Math.random() - 0.5) * 60,
-      -18 - Math.random() * 24,
-      (Math.random() - 0.5) * 24
-    ));
-    vertices.push(start.x, start.y, start.z, end.x, end.y, end.z);
+    const branchPoints = [mainBolt[branch].clone()];
+    let branchPoint = branchPoints[0];
+    for (let segment = 0; segment < 3; segment += 1) {
+      branchPoint = branchPoint.clone().add(new THREE.Vector3(
+        (Math.random() - 0.5) * 26,
+        -8 - Math.random() * 9,
+        (Math.random() - 0.5) * 14
+      ));
+      branchPoints.push(branchPoint);
+    }
+    paths.push(branchPoints);
   }
 
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
-  const bolt = new THREE.LineSegments(
-    geometry,
-    new THREE.LineBasicMaterial({
-      color: 0x9bbaff,
-      transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending
-    })
-  );
+  const bolt = new THREE.Group();
+  for (const path of paths) {
+    const curve = new THREE.CatmullRomCurve3(path);
+    const glow = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, path.length * 5, 1.7, 5, false),
+      new THREE.MeshBasicMaterial({
+        color: 0x608cff,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false
+      })
+    );
+    const core = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, path.length * 5, 0.48, 5, false),
+      new THREE.MeshBasicMaterial({
+        color: 0xd8e8ff,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false
+      })
+    );
+    glow.renderOrder = 10;
+    core.renderOrder = 11;
+    bolt.add(glow, core);
+  }
   scene.add(bolt);
   lightningLight.position.set(x, 110, z);
   lightningLight.intensity = 360;
   activeLightning.push({ bolt, remaining: 0.42 });
-  triggerFlash(0.28);
   thunder();
 }
 
@@ -799,8 +813,12 @@ function updateSmokePuffs(delta) {
       effect.bolt.material.opacity = Math.max(0, effect.remaining / 0.42);
       if (effect.remaining <= 0) {
         scene.remove(effect.bolt);
-        effect.bolt.geometry.dispose();
-        effect.bolt.material.dispose();
+        effect.bolt.traverse((object) => {
+          if (object.isMesh) {
+            object.geometry.dispose();
+            object.material.dispose();
+          }
+        });
         activeLightning.splice(i, 1);
       }
     }
