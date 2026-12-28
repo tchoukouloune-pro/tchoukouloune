@@ -1,107 +1,63 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Tchoukouloune - coming soon">
-  <title>Tchoukouloune</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --background: #090b12;
-      --surface: rgba(255, 255, 255, 0.055);
-      --text: #f7f8fc;
-      --muted: #adb3c2;
-      --accent: #7c8cff;
-      --accent-two: #bd67ff;
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      min-height: 100vh;
-      margin: 0;
-      display: grid;
-      place-items: center;
-      overflow: hidden;
-      font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color: var(--text);
-      background:
-        radial-gradient(circle at 18% 18%, rgba(124, 140, 255, 0.19), transparent 28rem),
-        radial-gradient(circle at 82% 78%, rgba(189, 103, 255, 0.14), transparent 25rem),
-        var(--background);
-    }
-
-    .card {
-      width: min(680px, calc(100% - 40px));
-      padding: clamp(32px, 7vw, 64px);
-      text-align: center;
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      border-radius: 28px;
-      background: var(--surface);
-      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
-      backdrop-filter: blur(18px);
-    }
-
-    .mark {
-      width: 64px;
-      height: 64px;
-      margin: 0 auto 28px;
-      display: grid;
-      place-items: center;
-      border-radius: 18px;
-      font-size: 28px;
-      font-weight: 800;
-      background: linear-gradient(135deg, var(--accent), var(--accent-two));
-      box-shadow: 0 14px 34px rgba(124, 140, 255, 0.28);
-    }
-
-    h1 {
-      margin: 0;
-      font-size: clamp(42px, 10vw, 72px);
-      line-height: 0.95;
-      letter-spacing: -0.055em;
-    }
-
-    .tagline {
-      margin: 24px auto 0;
-      max-width: 510px;
-      color: var(--muted);
-      font-size: clamp(17px, 3vw, 21px);
-      line-height: 1.6;
-    }
-
-    .status {
-      margin-top: 32px;
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      padding: 11px 16px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 999px;
-      color: #dfe3ef;
-      background: rgba(0, 0, 0, 0.16);
-      font-size: 14px;
-      font-weight: 700;
-    }
-
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #65d6a6;
-      box-shadow: 0 0 16px rgba(101, 214, 166, 0.78);
-    }
-  </style>
+  <meta name="theme-color" content="#05070d">
+  <meta name="description" content="Cité tchoukouloune - une immersion atmosphérique sous la pluie">
+  <title>Cité tchoukouloune</title>
+  <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <main class="card">
-    <div class="mark" aria-hidden="true">T</div>
-    <h1>Tchoukouloune</h1>
-    <p class="tagline">A new digital experience is on the way. This preview is live and ready for the next update.</p>
-    <div class="status"><span class="dot"></span>Website preview</div>
+  <canvas id="scene" aria-label="Paysage 3D nocturne de la cité assiégée"></canvas>
+  <div id="grain" aria-hidden="true"></div>
+  <div id="flash" aria-hidden="true"></div>
+
+  <section id="entry-screen" aria-label="Écran d'accueil">
+    <div class="entry-content">
+      <p class="entry-kicker">Cité tchoukouloune</p>
+      <button id="enter-button" type="button">Entrer</button>
+    </div>
+  </section>
+
+  <main id="interface" aria-label="Interface de la scène">
+    <button id="settings-button" type="button" aria-label="Ouvrir les paramètres" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.2 7.2 0 0 0-1.62-.94L14.38 2.8a.49.49 0 0 0-.49-.42h-3.84a.49.49 0 0 0-.49.42l-.36 2.52c-.58.24-1.12.56-1.62.94l-2.39-.96a.49.49 0 0 0-.61.22L2.66 8.86a.49.49 0 0 0 .12.64l2.03 1.58c-.05.31-.09.65-.09.94s.03.63.07.94l-2.02 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.12.22.37.31.61.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.52c.04.24.24.42.49.42h3.84c.24 0 .45-.18.49-.42l.36-2.52c.58-.24 1.12-.56 1.62-.94l2.39.96c.24.09.49 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.01-1.58ZM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5Z"/>
+      </svg>
+    </button>
+
+    <aside id="settings-panel" aria-label="Paramètres audio" aria-hidden="true">
+      <div class="settings-heading">
+        <span>Paramètres</span>
+        <button id="close-settings" type="button" aria-label="Fermer">×</button>
+      </div>
+      <label for="music-volume">
+        <span>Musique</span>
+        <output id="music-output">60%</output>
+      </label>
+      <input id="music-volume" type="range" min="0" max="100" value="60">
+      <label for="ambient-volume">
+        <span>Ambiance</span>
+        <output id="ambient-output">35%</output>
+      </label>
+      <input id="ambient-volume" type="range" min="0" max="100" value="35">
+      <button id="mute-button" type="button" class="mute-button">Muet</button>
+    </aside>
+
+    <section id="title-card" aria-live="polite">
+      <p id="main-caption">J'ai peu de chance de vivre aussi longtemps avec un paysage tristement beau.</p>
+      <p id="city-name">Cité tchoukouloune</p>
+    </section>
   </main>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js"
+      }
+    }
+  </script>
+  <script type="module" src="./script.js"></script>
 </body>
 </html>
