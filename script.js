@@ -24,13 +24,13 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.68;
+renderer.toneMappingExposure = 0.82;
 renderer.shadowMap.enabled = window.innerWidth > 700;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x050813);
-scene.fog = new THREE.FogExp2(0x09111f, 0.0068);
+scene.fog = new THREE.FogExp2(0x09111f, 0.0022);
 
 const camera = new THREE.PerspectiveCamera(
   46,
@@ -38,11 +38,16 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   1400
 );
-camera.position.set(0, 42, 115);
-camera.lookAt(0, 12, -210);
+const cameraInitialPosition = new THREE.Vector3(0, 42, 115);
+const cameraInitialTarget = new THREE.Vector3(0, 145, -190);
+const cameraRevealPosition = new THREE.Vector3(0, 51, 115);
+const cameraRevealTarget = new THREE.Vector3(0, -15, -320);
+camera.position.copy(cameraInitialPosition);
+camera.lookAt(cameraInitialTarget);
 
 // Soft moonlit illumination.
-scene.add(new THREE.HemisphereLight(0x7285ae, 0x080a0d, 0.72));
+scene.add(new THREE.HemisphereLight(0x8398c0, 0x11131a, 0.92));
+scene.add(new THREE.AmbientLight(0x465575, 0.34));
 const moonLight = new THREE.DirectionalLight(0x9fb8df, 1.25);
 moonLight.position.set(-90, 130, 40);
 moonLight.castShadow = renderer.shadowMap.enabled;
@@ -105,7 +110,7 @@ for (let i = 0; i < 12; i += 1) {
 const city = new THREE.Group();
 city.position.z = -330;
 const buildingMaterial = new THREE.MeshStandardMaterial({
-  color: 0x161c27,
+  color: 0x222b3a,
   roughness: 0.82,
   metalness: 0.12
 });
@@ -287,22 +292,25 @@ const smoke = new THREE.Points(
 city.add(smoke);
 
 // Dense fine rain.
-const rainCount = window.innerWidth < 700 ? 1100 : 2200;
-const rainPositions = new Float32Array(rainCount * 3);
+const rainCount = window.innerWidth < 700 ? 1800 : 5200;
+const rainPositions = new Float32Array(rainCount * 2 * 3);
 for (let i = 0; i < rainCount; i += 1) {
-  rainPositions[i * 3] = (Math.random() - 0.5) * 520;
-  rainPositions[i * 3 + 1] = Math.random() * 260 - 20;
-  rainPositions[i * 3 + 2] = Math.random() * 700 - 390;
+  const offset = i * 6;
+  rainPositions[offset] = (Math.random() - 0.5) * 460;
+  rainPositions[offset + 1] = Math.random() * 230 - 20;
+  rainPositions[offset + 2] = Math.random() * 620 - 460;
+  rainPositions[offset + 3] = rainPositions[offset] + 1.7;
+  rainPositions[offset + 4] = rainPositions[offset + 1] - 4.2;
+  rainPositions[offset + 5] = rainPositions[offset + 2] + 0.35;
 }
 const rainGeometry = new THREE.BufferGeometry();
 rainGeometry.setAttribute("position", new THREE.BufferAttribute(rainPositions, 3));
-const rain = new THREE.Points(
+const rain = new THREE.LineSegments(
   rainGeometry,
-  new THREE.PointsMaterial({
-    color: 0xb7c6df,
-    size: 0.48,
+  new THREE.LineBasicMaterial({
+    color: 0xa9c3ed,
     transparent: true,
-    opacity: 0.58,
+    opacity: 0.52,
     depthWrite: false
   })
 );
@@ -354,6 +362,10 @@ const trail = new THREE.Line(
 trail.visible = false;
 scene.add(trail);
 
+const lightningLight = new THREE.PointLight(0x789fff, 0, 560, 1.5);
+scene.add(lightningLight);
+const activeLightning = [];
+
 // Audio: local music plus synthesized atmosphere.
 let audioContext = null;
 let musicAudio = null;
@@ -363,12 +375,14 @@ let masterMuted = false;
 let sceneStartedAt = 0;
 let shellActive = false;
 let shellStart = 0;
+const shellStartPosition = new THREE.Vector3();
+const shellEndPosition = new THREE.Vector3();
 let cameraRevealStarted = false;
 let cameraRevealStart = 0;
 let titleShown = false;
-let nextLightning = 15;
+let nextLightning = 12;
 let nextShell = 27;
-let nextGunshot = 5;
+let nextGunshot = 11;
 
 function createAmbientSound() {
   audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -440,12 +454,49 @@ function thunder() {
   filter.type = "lowpass";
   filter.frequency.value = 180;
   const gain = audioContext.createGain();
-  gain.gain.setValueAtTime(0.16, audioContext.currentTime);
+  gain.gain.setValueAtTime(0.32, audioContext.currentTime);
   gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
   source.connect(filter);
   filter.connect(gain);
   gain.connect(ambientGain);
   source.start();
+}
+
+function playExplosionSound() {
+  if (!audioContext) return;
+  const now = audioContext.currentTime;
+
+  const boom = audioContext.createOscillator();
+  const boomGain = audioContext.createGain();
+  boom.type = "sine";
+  boom.frequency.setValueAtTime(88, now);
+  boom.frequency.exponentialRampToValueAtTime(32, now + 1.15);
+  boomGain.gain.setValueAtTime(0.0001, now);
+  boomGain.gain.linearRampToValueAtTime(0.22, now + 0.035);
+  boomGain.gain.exponentialRampToValueAtTime(0.001, now + 1.35);
+  boom.connect(boomGain);
+  boomGain.connect(ambientGain);
+  boom.start(now);
+  boom.stop(now + 1.4);
+
+  const buffer = audioContext.createBuffer(1, audioContext.sampleRate * 0.8, audioContext.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i += 1) {
+    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 2);
+  }
+  const noise = audioContext.createBufferSource();
+  noise.buffer = buffer;
+  const filter = audioContext.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(700, now);
+  filter.frequency.exponentialRampToValueAtTime(90, now + 0.65);
+  const noiseGain = audioContext.createGain();
+  noiseGain.gain.setValueAtTime(0.18, now);
+  noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+  noise.connect(filter);
+  filter.connect(noiseGain);
+  noiseGain.connect(ambientGain);
+  noise.start(now);
 }
 
 function shellWhistle() {
@@ -456,7 +507,7 @@ function shellWhistle() {
   oscillator.frequency.setValueAtTime(780, audioContext.currentTime);
   oscillator.frequency.exponentialRampToValueAtTime(145, audioContext.currentTime + 1.7);
   gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.04, audioContext.currentTime + 0.25);
+  gain.gain.exponentialRampToValueAtTime(0.12, audioContext.currentTime + 0.25);
   gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 1.7);
   oscillator.connect(gain);
   gain.connect(ambientGain);
@@ -466,13 +517,32 @@ function shellWhistle() {
 
 function distantShot() {
   if (!audioContext) return;
+  const now = audioContext.currentTime;
+  const noiseBuffer = audioContext.createBuffer(1, audioContext.sampleRate * 0.18, audioContext.sampleRate);
+  const noiseData = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < noiseData.length; i += 1) {
+    noiseData[i] = (Math.random() * 2 - 1) * (1 - i / noiseData.length);
+  }
+  const noise = audioContext.createBufferSource();
+  noise.buffer = noiseBuffer;
+  const filter = audioContext.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 420;
+  const noiseGain = audioContext.createGain();
+  noiseGain.gain.setValueAtTime(0.14, now);
+  noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+  noise.connect(filter);
+  filter.connect(noiseGain);
+  noiseGain.connect(ambientGain);
+  noise.start(now);
+
   const oscillator = audioContext.createOscillator();
   const gain = audioContext.createGain();
   oscillator.type = "triangle";
-  oscillator.frequency.setValueAtTime(75, audioContext.currentTime);
-  oscillator.frequency.exponentialRampToValueAtTime(35, audioContext.currentTime + 0.18);
-  gain.gain.setValueAtTime(0.025, audioContext.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.22);
+  oscillator.frequency.setValueAtTime(85, now);
+  oscillator.frequency.exponentialRampToValueAtTime(42, now + 0.24);
+  gain.gain.setValueAtTime(0.075, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
   oscillator.connect(gain);
   gain.connect(ambientGain);
   oscillator.start();
@@ -481,13 +551,14 @@ function distantShot() {
 
 function explosion() {
   if (!audioContext) return;
-  thunder();
-  triggerFlash(0.75);
-  createSmokePuff();
+  playExplosionSound();
+  createSmokePuff(shellEndPosition);
+  createExplosionBurst(shellEndPosition);
 }
 
 const smokePuffs = [];
-function createSmokePuff() {
+const explosionBursts = [];
+function createSmokePuff(position) {
   const puff = new THREE.Mesh(
     new THREE.SphereGeometry(8, 10, 8),
     new THREE.MeshBasicMaterial({
@@ -497,22 +568,121 @@ function createSmokePuff() {
       depthWrite: false
     })
   );
-  puff.position.set((Math.random() - 0.5) * 170, 2, city.position.z - 100 - Math.random() * 90);
+  puff.position.copy(position);
+  puff.position.y += 4;
   puff.scale.setScalar(1);
   scene.add(puff);
   smokePuffs.push({ mesh: puff, age: 0 });
 }
 
+function createExplosionBurst(position) {
+  const count = 110;
+  const positions = new Float32Array(count * 3);
+  const velocities = new Float32Array(count * 3);
+  for (let i = 0; i < count; i += 1) {
+    const direction = new THREE.Vector3(
+      Math.random() * 2 - 1,
+      Math.random() * 1.7 - 0.35,
+      Math.random() * 2 - 1
+    ).normalize();
+    const speed = 18 + Math.random() * 55;
+    velocities[i * 3] = direction.x * speed;
+    velocities[i * 3 + 1] = direction.y * speed;
+    velocities[i * 3 + 2] = direction.z * speed;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const particles = new THREE.Points(
+    geometry,
+    new THREE.PointsMaterial({
+      color: 0xffa454,
+      size: 2.8,
+      transparent: true,
+      opacity: 1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+  );
+  particles.position.copy(position);
+  scene.add(particles);
+
+  const flashSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 12, 10),
+    new THREE.MeshBasicMaterial({
+      color: 0xffa145,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+  );
+  flashSphere.position.copy(position);
+  scene.add(flashSphere);
+  const light = new THREE.PointLight(0xff762e, 180, 280, 1.8);
+  light.position.copy(position);
+  scene.add(light);
+  explosionBursts.push({ particles, velocities, flashSphere, light, age: 0 });
+}
+
 function triggerFlash(strength = 1) {
   flashElement.classList.remove("active");
   void flashElement.offsetWidth;
-  flashElement.style.opacity = String(strength);
+  flashElement.style.opacity = String(Math.min(strength, 0.32));
   flashElement.classList.add("active");
+}
+
+function createLightning() {
+  const x = (Math.random() - 0.5) * 300;
+  const z = -210 - Math.random() * 170;
+  const vertices = [];
+  let previous = new THREE.Vector3(x, 170, z);
+  const points = [previous.clone()];
+
+  for (let i = 0; i < 9; i += 1) {
+    const next = new THREE.Vector3(
+      previous.x + (Math.random() - 0.5) * 30,
+      previous.y - 13 - Math.random() * 8,
+      previous.z + (Math.random() - 0.5) * 16
+    );
+    vertices.push(previous.x, previous.y, previous.z, next.x, next.y, next.z);
+    previous = next;
+    points.push(next.clone());
+  }
+
+  for (let branch = 2; branch < 8; branch += 2) {
+    const start = points[branch];
+    const end = start.clone().add(new THREE.Vector3(
+      (Math.random() - 0.5) * 60,
+      -18 - Math.random() * 24,
+      (Math.random() - 0.5) * 24
+    ));
+    vertices.push(start.x, start.y, start.z, end.x, end.y, end.z);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  const bolt = new THREE.LineSegments(
+    geometry,
+    new THREE.LineBasicMaterial({
+      color: 0x9bbaff,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending
+    })
+  );
+  scene.add(bolt);
+  lightningLight.position.set(x, 110, z);
+  lightningLight.intensity = 360;
+  activeLightning.push({ bolt, remaining: 0.42 });
+  triggerFlash(0.28);
+  thunder();
 }
 
 function launchShell() {
   shellActive = true;
   shellStart = performance.now();
+  shellStartPosition.set(-76, 88, 68);
+  shellEndPosition.set((Math.random() - 0.5) * 90, 8, city.position.z - 75);
   shell.visible = true;
   trail.visible = true;
   shellGlow.intensity = 85;
@@ -524,19 +694,12 @@ function updateShell(now) {
   const elapsed = (now - shellStart) / 1000;
   const duration = 1.55;
   const t = Math.min(elapsed / duration, 1);
-  const start = new THREE.Vector3(-165, 118, 95);
-  const end = new THREE.Vector3(
-    (Math.random() - 0.5) * 90,
-    8,
-    city.position.z - 75
-  );
-  if (!updateShell.end) updateShell.end = end.clone();
-  shell.position.lerpVectors(start, updateShell.end, t);
+  shell.position.lerpVectors(shellStartPosition, shellEndPosition, t);
   shell.position.y += Math.sin(t * Math.PI) * 56;
 
   for (let i = 0; i < 18; i += 1) {
     const trailT = Math.max(0, t - i * 0.012);
-    const position = new THREE.Vector3().lerpVectors(start, updateShell.end, trailT);
+    const position = new THREE.Vector3().lerpVectors(shellStartPosition, shellEndPosition, trailT);
     position.y += Math.sin(trailT * Math.PI) * 56;
     trailPositions[i * 3] = position.x;
     trailPositions[i * 3 + 1] = position.y;
@@ -548,7 +711,6 @@ function updateShell(now) {
     shellActive = false;
     shell.visible = false;
     trail.visible = false;
-    updateShell.end = null;
     explosion();
   }
 }
@@ -556,13 +718,17 @@ function updateShell(now) {
 function updateRain(delta) {
   const positions = rainGeometry.attributes.position.array;
   for (let i = 0; i < rainCount; i += 1) {
-    positions[i * 3 + 1] -= delta * (115 + (i % 11) * 4);
-    positions[i * 3] -= delta * 9;
-    if (positions[i * 3 + 1] < -18) {
-      positions[i * 3 + 1] = 240 + Math.random() * 40;
-      positions[i * 3] = (Math.random() - 0.5) * 520;
-      positions[i * 3 + 2] = Math.random() * 700 - 390;
+    const offset = i * 6;
+    positions[offset + 1] -= delta * (145 + (i % 11) * 5);
+    positions[offset] -= delta * 11;
+    if (positions[offset + 1] < -18) {
+      positions[offset] = (Math.random() - 0.5) * 460;
+      positions[offset + 1] = 210 + Math.random() * 40;
+      positions[offset + 2] = Math.random() * 620 - 460;
     }
+    positions[offset + 3] = positions[offset] + 1.7;
+    positions[offset + 4] = positions[offset + 1] - 4.2;
+    positions[offset + 5] = positions[offset + 2] + 0.35;
   }
   rainGeometry.attributes.position.needsUpdate = true;
 }
@@ -623,6 +789,49 @@ function updateSmokePuffs(delta) {
       puff.mesh.geometry.dispose();
       puff.mesh.material.dispose();
       smokePuffs.splice(i, 1);
+    }
+  }
+
+  function updateTransientEffects(delta) {
+    for (let i = activeLightning.length - 1; i >= 0; i -= 1) {
+      const effect = activeLightning[i];
+      effect.remaining -= delta;
+      effect.bolt.material.opacity = Math.max(0, effect.remaining / 0.42);
+      if (effect.remaining <= 0) {
+        scene.remove(effect.bolt);
+        effect.bolt.geometry.dispose();
+        effect.bolt.material.dispose();
+        activeLightning.splice(i, 1);
+      }
+    }
+    lightningLight.intensity = activeLightning.length
+      ? Math.min(lightningLight.intensity, 360) * Math.max(0, activeLightning[0].remaining / 0.42)
+      : 0;
+
+    for (let i = explosionBursts.length - 1; i >= 0; i -= 1) {
+      const burst = explosionBursts[i];
+      burst.age += delta;
+      const positions = burst.particles.geometry.attributes.position.array;
+      for (let particle = 0; particle < burst.velocities.length / 3; particle += 1) {
+        const index = particle * 3;
+        positions[index] += burst.velocities[index] * delta;
+        positions[index + 1] += burst.velocities[index + 1] * delta;
+        positions[index + 2] += burst.velocities[index + 2] * delta;
+        burst.velocities[index + 1] -= 32 * delta;
+      }
+      burst.particles.geometry.attributes.position.needsUpdate = true;
+      burst.particles.material.opacity = Math.max(0, 1 - burst.age / 1.35);
+      burst.flashSphere.scale.setScalar(2 + burst.age * 42);
+      burst.flashSphere.material.opacity = Math.max(0, 0.8 - burst.age * 2.2);
+      burst.light.intensity = Math.max(0, 180 * (1 - burst.age / 0.7));
+      if (burst.age > 1.5) {
+        scene.remove(burst.particles, burst.flashSphere, burst.light);
+        burst.particles.geometry.dispose();
+        burst.particles.material.dispose();
+        burst.flashSphere.geometry.dispose();
+        burst.flashSphere.material.dispose();
+        explosionBursts.splice(i, 1);
+      }
     }
   }
 }
@@ -701,6 +910,7 @@ function animate() {
   updateRain(delta);
   updateParticles(elapsed);
   updateSmokePuffs(delta);
+  updateTransientEffects(delta);
   updateShell(performance.now());
   cloudGroup.rotation.y = elapsed * 0.002;
 
@@ -711,25 +921,24 @@ function animate() {
       cameraRevealStarted = true;
       cameraRevealStart = performance.now();
       launchShell();
-      triggerFlash(1);
-      thunder();
+      createLightning();
     }
 
+    let revealT = 0;
     if (cameraRevealStarted) {
       const revealElapsed = (performance.now() - cameraRevealStart) / 1000;
-      const revealT = Math.min(revealElapsed / 4.2, 1);
-      const eased = 1 - Math.pow(1 - revealT, 3);
-      camera.position.y = 42 + eased * 9;
-      camera.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, -0.14, delta * 1.15);
-      camera.lookAt(
-        THREE.MathUtils.lerp(0, 0, eased),
-        THREE.MathUtils.lerp(12, 16, eased),
-        THREE.MathUtils.lerp(-210, -250, eased)
-      );
-    } else {
-      camera.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, -0.05, delta * 0.8);
-      camera.lookAt(0, 28, -210);
+      revealT = Math.min(revealElapsed / 4.2, 1);
     }
+
+    const easedReveal = revealT * revealT * (3 - 2 * revealT);
+    const breath = Math.sin(performance.now() * 0.00018) * (sceneStartedAt ? 0.24 : 0);
+    camera.position.copy(cameraInitialPosition).lerp(cameraRevealPosition, easedReveal);
+    camera.position.x += pointer.x * 2.8;
+    camera.position.y += breath + pointer.y * -1.3;
+    const cameraTarget = cameraInitialTarget.clone().lerp(cameraRevealTarget, easedReveal);
+    cameraTarget.x -= pointer.x * 5;
+    cameraTarget.y += breath * 0.3 + pointer.y * 2.2;
+    camera.lookAt(cameraTarget);
 
     if (sceneTime >= 20 && !titleShown) {
       titleShown = true;
@@ -737,9 +946,8 @@ function animate() {
     }
 
     if (sceneTime > nextLightning) {
-      triggerFlash(0.45 + Math.random() * 0.45);
-      thunder();
-      nextLightning = sceneTime + 14 + Math.random() * 25;
+      createLightning();
+      nextLightning = sceneTime + 9 + Math.random() * 15;
     }
 
     if (sceneTime > nextShell) {
@@ -752,11 +960,6 @@ function animate() {
       nextGunshot = sceneTime + 4 + Math.random() * 9;
     }
   }
-
-  // Minimal breathing movement and mouse parallax.
-  const breath = sceneStartedAt ? Math.sin(performance.now() * 0.00018) * 0.24 : 0;
-  camera.position.x += ((pointer.x * 2.8) - camera.position.x + (cameraRevealStarted ? 0 : 0)) * delta * 0.25;
-  camera.position.y += (breath - (camera.position.y - camera.position.y)) * delta * 0.08;
 
   renderer.render(scene, camera);
 }
