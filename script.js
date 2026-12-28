@@ -17,8 +17,10 @@ const muteButton = document.querySelector("#mute-button");
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: window.devicePixelRatio < 2,
-  powerPreference: "high-performance"
+  powerPreference: "high-performance",
+  alpha: true
 });
+renderer.setClearColor(0x000000, 0);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -28,7 +30,7 @@ renderer.shadowMap.enabled = window.innerWidth > 700;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x050813);
+scene.background = null;
 scene.fog = new THREE.FogExp2(0x09111f, 0.0015);
 
 const camera = new THREE.PerspectiveCamera(
@@ -122,13 +124,26 @@ for (let i = 0; i < 12; i += 1) {
 const city = new THREE.Group();
 city.position.z = -330;
 const buildingMaterial = new THREE.MeshStandardMaterial({
-  color: 0x222b3a,
+  color: 0x40536c,
+  emissive: 0x152030,
+  emissiveIntensity: 0.8,
   roughness: 0.82,
   metalness: 0.12
 });
 const litMaterial = new THREE.MeshBasicMaterial({ color: 0x89baff });
 const warmWindowMaterial = new THREE.MeshBasicMaterial({ color: 0xffc36a });
 const streetMaterials = [0x202833, 0x252d38, 0x1a202a];
+const buildingInstances = new THREE.InstancedMesh(
+  new THREE.BoxGeometry(1, 1, 1),
+  buildingMaterial,
+  450
+);
+buildingInstances.castShadow = renderer.shadowMap.enabled;
+buildingInstances.receiveShadow = true;
+const buildingTransform = new THREE.Object3D();
+const litWindowMatrices = [];
+const warmWindowMatrices = [];
+let buildingIndex = 0;
 
 for (let x = -180; x <= 180; x += 16) {
   for (let z = -150; z <= 150; z += 18) {
@@ -137,42 +152,57 @@ for (let x = -180; x <= 180; x += 16) {
     const width = 7 + Math.random() * 6;
     const depth = 7 + Math.random() * 7;
     const height = 8 + Math.random() * 35;
-    const building = new THREE.Mesh(
-      new THREE.BoxGeometry(width, height, depth),
-      buildingMaterial.clone()
+    const buildingX = x + (Math.random() - 0.5) * 3;
+    buildingTransform.position.set(buildingX, height / 2 - 14, z);
+    buildingTransform.scale.set(width, height, depth);
+    buildingTransform.updateMatrix();
+    buildingInstances.setMatrixAt(buildingIndex, buildingTransform.matrix);
+    buildingInstances.setColorAt(
+      buildingIndex,
+      buildingMaterial.color.clone().offsetHSL(0, 0, (Math.random() - 0.5) * 0.12)
     );
-    building.material.color.offsetHSL(0, 0, (Math.random() - 0.5) * 0.025);
-    building.position.set(x + (Math.random() - 0.5) * 3, height / 2 - 14, z);
-    building.castShadow = renderer.shadowMap.enabled;
-    building.receiveShadow = true;
-    city.add(building);
+    buildingIndex += 1;
 
     if (Math.random() > 0.16) {
       const floors = Math.floor(height / 5);
       for (let floor = 1; floor < floors; floor += 1) {
         if (Math.random() > 0.3) {
-          const windowMesh = new THREE.Mesh(
-            new THREE.PlaneGeometry(1.6, 1.1),
-            Math.random() > 0.72 ? warmWindowMaterial : litMaterial
-          );
-          windowMesh.position.set(
-            building.position.x,
-            floor * 5 - 12,
-            building.position.z + depth / 2 + 0.02
-          );
-          city.add(windowMesh);
+          buildingTransform.position.set(buildingX, floor * 5 - 12, z + depth / 2 + 0.02);
+          buildingTransform.scale.set(1.6, 1.1, 1);
+          buildingTransform.updateMatrix();
+          const target = Math.random() > 0.72 ? warmWindowMatrices : litWindowMatrices;
+          target.push(buildingTransform.matrix.clone());
         }
       }
     }
   }
 }
+buildingInstances.count = buildingIndex;
+buildingInstances.instanceMatrix.needsUpdate = true;
+if (buildingInstances.instanceColor) buildingInstances.instanceColor.needsUpdate = true;
+city.add(buildingInstances);
+
+function addWindowInstances(material, matrices) {
+  if (matrices.length === 0) return;
+  const windows = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(1, 1),
+    material,
+    matrices.length
+  );
+  matrices.forEach((matrix, index) => windows.setMatrixAt(index, matrix));
+  windows.instanceMatrix.needsUpdate = true;
+  city.add(windows);
+}
+
+addWindowInstances(litMaterial, litWindowMatrices);
+addWindowInstances(warmWindowMaterial, warmWindowMatrices);
 
 // Streets and bridges.
 for (let z = -145; z <= 145; z += 54) {
   const road = new THREE.Mesh(
     new THREE.PlaneGeometry(380, 7),
     new THREE.MeshStandardMaterial({
-      color: streetMaterials[Math.abs(z / 54) % streetMaterials.length],
+      color: streetMaterials[Math.abs(Math.round(z / 54)) % streetMaterials.length],
       roughness: 0.9
     })
   );
@@ -206,7 +236,13 @@ const tower = new THREE.Group();
 tower.position.set(0, -9, -8);
 const towerCore = new THREE.Mesh(
   new THREE.BoxGeometry(19, 78, 19),
-  new THREE.MeshStandardMaterial({ color: 0x242731, roughness: 0.65, metalness: 0.22 })
+  new THREE.MeshStandardMaterial({
+    color: 0x302c30,
+    emissive: 0x1d0c06,
+    emissiveIntensity: 0.8,
+    roughness: 0.65,
+    metalness: 0.22
+  })
 );
 towerCore.position.y = 34;
 towerCore.castShadow = true;
@@ -231,7 +267,7 @@ for (let i = 0; i < 5; i += 1) {
 }
 city.add(tower);
 
-const fireLight = new THREE.PointLight(0xff6a25, 70, 230, 2);
+const fireLight = new THREE.PointLight(0xff6a25, 105, 260, 2);
 fireLight.position.set(0, 36, -8);
 city.add(fireLight);
 
@@ -353,8 +389,8 @@ scene.add(cloudGroup);
 
 // Shell and shell trail.
 const shell = new THREE.Mesh(
-  new THREE.SphereGeometry(0.8, 8, 8),
-  new THREE.MeshBasicMaterial({ color: 0xffd38a })
+  new THREE.SphereGeometry(1.35, 10, 10),
+  new THREE.MeshBasicMaterial({ color: 0xffd38a, toneMapped: false })
 );
 shell.visible = false;
 scene.add(shell);
@@ -366,7 +402,7 @@ trailGeometry.setAttribute("position", new THREE.BufferAttribute(trailPositions,
 const trail = new THREE.Line(
   trailGeometry,
   new THREE.LineBasicMaterial({
-    color: 0xffaa66,
+    color: 0xffc47a,
     transparent: true,
     opacity: 0.7
   })
@@ -422,7 +458,7 @@ function createAmbientSound() {
   rainFilter.connect(ambientGain);
   rainSource.start();
 
-  musicAudio = new Audio("./musique.mp3?v=20261228-0220");
+  musicAudio = new Audio("./musique.mp3?v=20261228-0235");
   musicAudio.loop = true;
   musicAudio.preload = "auto";
   const musicSource = audioContext.createMediaElementSource(musicAudio);
@@ -712,7 +748,7 @@ function launchShell() {
   shellEndPosition.set((Math.random() - 0.5) * 90, 8, city.position.z - 75);
   shell.visible = true;
   trail.visible = true;
-  shellGlow.intensity = 85;
+  shellGlow.intensity = 115;
   shellWhistle();
 }
 
@@ -798,7 +834,7 @@ function updateParticles(elapsed) {
   }
   smokeGeometry.attributes.position.needsUpdate = true;
 
-  fireLight.intensity = 55 + Math.sin(elapsed * 9.2) * 12 + Math.sin(elapsed * 17.1) * 7;
+  fireLight.intensity = 85 + Math.sin(elapsed * 9.2) * 14 + Math.sin(elapsed * 17.1) * 9;
   fire.material.opacity = 0.72 + Math.sin(elapsed * 4.1) * 0.12;
 }
 
@@ -818,51 +854,53 @@ function updateSmokePuffs(delta) {
       smokePuffs.splice(i, 1);
     }
   }
+}
 
-  function updateTransientEffects(delta) {
-    for (let i = activeLightning.length - 1; i >= 0; i -= 1) {
-      const effect = activeLightning[i];
-      effect.remaining -= delta;
-      effect.bolt.material.opacity = Math.max(0, effect.remaining / 0.42);
-      if (effect.remaining <= 0) {
-        scene.remove(effect.bolt);
-        effect.bolt.traverse((object) => {
-          if (object.isMesh) {
-            object.geometry.dispose();
-            object.material.dispose();
-          }
-        });
-        activeLightning.splice(i, 1);
-      }
+function updateTransientEffects(delta) {
+  for (let i = activeLightning.length - 1; i >= 0; i -= 1) {
+    const effect = activeLightning[i];
+    effect.remaining -= delta;
+    effect.bolt.children.forEach((mesh) => {
+      mesh.material.opacity = Math.max(0, effect.remaining / 0.42);
+    });
+    if (effect.remaining <= 0) {
+      scene.remove(effect.bolt);
+      effect.bolt.traverse((object) => {
+        if (object.isMesh) {
+          object.geometry.dispose();
+          object.material.dispose();
+        }
+      });
+      activeLightning.splice(i, 1);
     }
-    lightningLight.intensity = activeLightning.length
-      ? Math.min(lightningLight.intensity, 360) * Math.max(0, activeLightning[0].remaining / 0.42)
-      : 0;
+  }
+  lightningLight.intensity = activeLightning.length
+    ? 360 * Math.max(0, activeLightning[0].remaining / 0.42)
+    : 0;
 
-    for (let i = explosionBursts.length - 1; i >= 0; i -= 1) {
-      const burst = explosionBursts[i];
-      burst.age += delta;
-      const positions = burst.particles.geometry.attributes.position.array;
-      for (let particle = 0; particle < burst.velocities.length / 3; particle += 1) {
-        const index = particle * 3;
-        positions[index] += burst.velocities[index] * delta;
-        positions[index + 1] += burst.velocities[index + 1] * delta;
-        positions[index + 2] += burst.velocities[index + 2] * delta;
-        burst.velocities[index + 1] -= 32 * delta;
-      }
-      burst.particles.geometry.attributes.position.needsUpdate = true;
-      burst.particles.material.opacity = Math.max(0, 1 - burst.age / 1.35);
-      burst.flashSphere.scale.setScalar(2 + burst.age * 42);
-      burst.flashSphere.material.opacity = Math.max(0, 0.8 - burst.age * 2.2);
-      burst.light.intensity = Math.max(0, 180 * (1 - burst.age / 0.7));
-      if (burst.age > 1.5) {
-        scene.remove(burst.particles, burst.flashSphere, burst.light);
-        burst.particles.geometry.dispose();
-        burst.particles.material.dispose();
-        burst.flashSphere.geometry.dispose();
-        burst.flashSphere.material.dispose();
-        explosionBursts.splice(i, 1);
-      }
+  for (let i = explosionBursts.length - 1; i >= 0; i -= 1) {
+    const burst = explosionBursts[i];
+    burst.age += delta;
+    const positions = burst.particles.geometry.attributes.position.array;
+    for (let particle = 0; particle < burst.velocities.length / 3; particle += 1) {
+      const index = particle * 3;
+      positions[index] += burst.velocities[index] * delta;
+      positions[index + 1] += burst.velocities[index + 1] * delta;
+      positions[index + 2] += burst.velocities[index + 2] * delta;
+      burst.velocities[index + 1] -= 32 * delta;
+    }
+    burst.particles.geometry.attributes.position.needsUpdate = true;
+    burst.particles.material.opacity = Math.max(0, 1 - burst.age / 1.35);
+    burst.flashSphere.scale.setScalar(2 + burst.age * 42);
+    burst.flashSphere.material.opacity = Math.max(0, 0.8 - burst.age * 2.2);
+    burst.light.intensity = Math.max(0, 180 * (1 - burst.age / 0.7));
+    if (burst.age > 1.5) {
+      scene.remove(burst.particles, burst.flashSphere, burst.light);
+      burst.particles.geometry.dispose();
+      burst.particles.material.dispose();
+      burst.flashSphere.geometry.dispose();
+      burst.flashSphere.material.dispose();
+      explosionBursts.splice(i, 1);
     }
   }
 }
@@ -933,6 +971,7 @@ window.addEventListener("resize", () => {
 });
 
 const clock = new THREE.Clock();
+let rendererReady = false;
 function animate() {
   requestAnimationFrame(animate);
   const delta = Math.min(clock.getDelta(), 0.033);
@@ -993,6 +1032,10 @@ function animate() {
   }
 
   renderer.render(scene, camera);
+  if (!rendererReady) {
+    rendererReady = true;
+    document.body.classList.add("webgl-ready");
+  }
 }
 
 animate();
